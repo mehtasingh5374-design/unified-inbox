@@ -7,7 +7,13 @@ import androidx.compose.runtime.mutableStateListOf
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Msg(val app: String, val sender: String, val text: String, val time: Long)
+data class Msg(
+    val app: String,
+    val sender: String,
+    val text: String,
+    val time: Long,
+    val avatar: String = ""
+)
 
 object MessageStore {
     val items = mutableStateListOf<Msg>()
@@ -24,7 +30,15 @@ object MessageStore {
             val arr = JSONArray(s)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                items.add(Msg(o.getString("app"), o.getString("sender"), o.getString("text"), o.getLong("time")))
+                items.add(
+                    Msg(
+                        o.getString("app"),
+                        o.getString("sender"),
+                        o.getString("text"),
+                        o.getLong("time"),
+                        o.optString("avatar", "")
+                    )
+                )
             }
         } catch (e: Exception) {
         }
@@ -50,6 +64,7 @@ object MessageStore {
             o.put("sender", m.sender)
             o.put("text", m.text)
             o.put("time", m.time)
+            o.put("avatar", m.avatar)
             arr.put(o)
         }
         ctx.getSharedPreferences("inbox", Context.MODE_PRIVATE)
