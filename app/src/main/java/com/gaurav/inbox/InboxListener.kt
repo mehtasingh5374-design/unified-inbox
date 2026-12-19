@@ -1,8 +1,14 @@
 package com.gaurav.inbox
 
 import android.app.Notification
+import android.content.ComponentName
+import android.graphics.Bitmap
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.graphics.drawable.toBitmap
+import java.io.File
+import java.io.FileOutputStream
 
 class InboxListener : NotificationListenerService() {
     companion object {
@@ -16,22 +22,56 @@ class InboxListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         connected = false
+        try {
+            requestRebind(ComponentName(this, InboxListener::class.java))
+        } catch (e: Exception) {
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         seen++
         val app = when (sbn.packageName) {
             "com.whatsapp", "com.whatsapp.w4b" -> "WhatsApp"
-            "com.instagram.android" -> "Insta"
+            "com.instagram.android", "com.instagram.lite" -> "Instagram"
             "com.google.android.gm" -> "Email"
             else -> return
         }
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: return
-        MessageStore.add(applicationContext, Msg(app, title, text, sbn.postTime))
+        val text = pickText(app, ex) ?: return
+        val avatar = saveAvatar(n, title)
+        MessageStore.add(applicationContext, Msg(app, title, text, sbn.postTime, avatar))
+    }
+
+    private fun pickText(app: String, ex: Bundle): String? {
+        if (app != "Email") {
+            val arr = ex.getParcelableArray(Notification.EXTRA_MESSAGES)
+            val last = arr?.lastOrNull() as? Bundle
+            val t = last?.getCharSequence("text")?.toString()
+            if (!t.isNullOrBlank()) return t
+            val s = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            if (!s.isNullOrBlank()) return s
+        }
+        return (ex.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+    }
+
+    private fun saveAvatar(n: Notification, sender: String): String {
+        try {
+            val icon = n.getLargeIcon() ?: return ""
+            val drawable = icon.loadDrawable(this) ?: return ""
+            val bmp = drawable.toBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            val dir = File(filesDir, "avatars")
+            dir.mkdirs()
+            val name = "a" + sender.hashCode().toString().replace("-", "m") + ".png"
+            val f = File(dir, name)
+            FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return f.absolutePath
+        } catch (e: Exception) {
+            return ""
+        }
     }
 }
