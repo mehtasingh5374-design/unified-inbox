@@ -1,5 +1,6 @@
 package com.gaurav.inbox
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +19,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,15 +99,15 @@ fun InboxScreen(granted: Boolean, onGrant: () -> Unit) {
         item { Header() }
         if (!granted) item { Banner(onGrant) }
         item {
-            Section("WhatsApp", 168.dp,
+            Section("WhatsApp", 172.dp,
                 Brush.horizontalGradient(listOf(Color(0xFF25D366), Color(0xFF128C7E))))
         }
         item {
-            Section("Insta", 124.dp,
+            Section("Instagram", 178.dp,
                 Brush.horizontalGradient(listOf(Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF))))
         }
         item {
-            Section("Email", 128.dp,
+            Section("Email", 132.dp,
                 Brush.horizontalGradient(listOf(Color(0xFF6B7280), Color(0xFFB6BDC9))))
         }
     }
@@ -182,7 +185,11 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
             Modifier.height(tabH).padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BrandLogo(name, 28.dp)
+            when (name) {
+                "Email" -> GmailLogo(28.dp)
+                "Instagram" -> BrandLogo("Insta", 28.dp)
+                else -> BrandLogo(name, 28.dp)
+            }
             Spacer(Modifier.width(9.dp))
             Text(name, color = Light, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
@@ -229,6 +236,29 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
 }
 
 @Composable
+fun Avatar(m: Msg) {
+    val bmp = remember(m.avatar) {
+        if (m.avatar.isEmpty()) null
+        else BitmapFactory.decodeFile(m.avatar)?.asImageBitmap()
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(26.dp).clip(CircleShape)
+        )
+    } else {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).background(Color(0xFF3B82F6)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(m.sender.take(1).uppercase(), color = Color.White, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 fun MsgRow(m: Msg) {
     Column {
         Row(
@@ -236,12 +266,7 @@ fun MsgRow(m: Msg) {
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF3B82F6)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(m.sender.take(1).uppercase(), color = Color.White, fontSize = 12.sp)
-            }
+            Avatar(m)
             Spacer(Modifier.width(8.dp))
             Text(m.sender, color = Light, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
