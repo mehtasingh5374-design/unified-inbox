@@ -5,7 +5,21 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 class InboxListener : NotificationListenerService() {
+    companion object {
+        var connected = false
+        var seen = 0
+    }
+
+    override fun onListenerConnected() {
+        connected = true
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        seen++
         val app = when (sbn.packageName) {
             "com.whatsapp", "com.whatsapp.w4b" -> "WhatsApp"
             "com.instagram.android" -> "Insta"
