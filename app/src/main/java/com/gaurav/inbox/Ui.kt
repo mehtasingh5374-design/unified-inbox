@@ -39,32 +39,41 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val Bg = Color(0xFF0A0A0B)
-val CardBg = Color(0xFF16171B)
 val Inner = Color(0xFF1C1D22)
 val Line = Color(0xFF2A2C33)
-val Muted = Color(0xFF9CA3AF)
-val Light = Color(0xFFE5E7EB)
+val Muted = Color(0xFFA0A7B3)
+val Light = Color(0xFFDDE2EA)
+val EdgeColor = Color(0xFF2C333C)
+val DividerColor = Color(0xFF2B2E35)
+val BarColor = Color(0xFF474B54)
+val ChipFill = Color(0xFF1B1D22)
+val ChipEdge = Color(0xFF353941)
+val InnerEdge = Color(0xFF2D3038)
+val CardBrush = Brush.verticalGradient(listOf(Color(0xFF1A1C21), Color(0xFF15171B)))
+val InnerBrush = Brush.verticalGradient(listOf(Color(0xFF212329), Color(0xFF1D1F24)))
+val InnerShape = RoundedCornerShape(16.dp)
 
 class FolderShape(
     private val tabWidth: Dp,
-    private val tabHeight: Dp,
-    private val notch: Boolean
+    private val tabHeight: Dp
 ) : Shape {
     fun build(size: Size, density: Density, topOnly: Boolean): Path {
         val w = size.width
         val h = size.height
         val tw = with(density) { tabWidth.toPx() }
         val th = with(density) { tabHeight.toPx() }
-        val r = with(density) { 18.dp.toPx() }
-        val s = with(density) { 22.dp.toPx() }
-        val nh = if (notch) with(density) { 16.dp.toPx() } else 0f
-        val nw = with(density) { 40.dp.toPx() }
-        val ns = with(density) { 16.dp.toPx() }
+        val r = with(density) { 16.dp.toPx() }
+        val rt = with(density) { 14.dp.toPx() }
+        val s = with(density) { 26.dp.toPx() }
+        val nh = with(density) { 13.dp.toPx() }
+        val tHalf = with(density) { 25.dp.toPx() }
+        val bHalf = with(density) { 12.dp.toPx() }
+        val k = with(density) { 6.dp.toPx() }
         val bottom = h - nh
         val cx = w / 2f
         val p = Path()
-        p.moveTo(0f, r)
-        p.quadraticBezierTo(0f, 0f, r, 0f)
+        p.moveTo(0f, rt)
+        p.quadraticBezierTo(0f, 0f, rt, 0f)
         p.lineTo(tw - s, 0f)
         p.cubicTo(tw - s / 2f, 0f, tw - s / 2f, th, tw, th)
         p.lineTo(w - r, th)
@@ -72,20 +81,10 @@ class FolderShape(
         if (topOnly) return p
         p.lineTo(w, bottom - r)
         p.quadraticBezierTo(w, bottom, w - r, bottom)
-        if (notch) {
-            p.lineTo(cx + nw / 2f + ns, bottom)
-            p.cubicTo(
-                cx + nw / 2f + ns / 2f, bottom,
-                cx + nw / 2f + ns / 2f, h,
-                cx + nw / 2f, h
-            )
-            p.lineTo(cx - nw / 2f, h)
-            p.cubicTo(
-                cx - nw / 2f - ns / 2f, h,
-                cx - nw / 2f - ns / 2f, bottom,
-                cx - nw / 2f - ns, bottom
-            )
-        }
+        p.lineTo(cx + tHalf, bottom)
+        p.cubicTo(cx + tHalf - k, bottom, cx + bHalf + k, h, cx + bHalf, h)
+        p.lineTo(cx - bHalf, h)
+        p.cubicTo(cx - bHalf - k, h, cx - tHalf + k, bottom, cx - tHalf, bottom)
         p.lineTo(r, bottom)
         p.quadraticBezierTo(0f, bottom, 0f, bottom - r)
         p.close()
@@ -100,6 +99,12 @@ class FolderShape(
         return Outline.Generic(build(size, density, false))
     }
 }
+
+fun Modifier.panel(): Modifier =
+    this.fillMaxWidth()
+        .clip(InnerShape)
+        .background(InnerBrush)
+        .border(1.dp, InnerEdge, InnerShape)
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -117,21 +122,27 @@ fun InboxScreen(granted: Boolean, onGrant: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { Header() }
             if (!granted) item { Banner(onGrant) }
             item {
-                Section("WhatsApp", 172.dp,
-                    Brush.horizontalGradient(listOf(Color(0xFF25D366), Color(0xFF128C7E))))
+                Section("WhatsApp", 154.dp,
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF2FE673), Color(0xFF1BA879), Color(0xAA178C7C))
+                    ))
             }
             item {
-                Section("Instagram", 178.dp,
-                    Brush.horizontalGradient(listOf(Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF))))
+                Section("Instagram", 156.dp,
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFFF8A3D), Color(0xFFE9457A), Color(0xFFA24CD6))
+                    ))
             }
             item {
-                Section("Email", 132.dp,
-                    Brush.horizontalGradient(listOf(Color(0xFF6B7280), Color(0xFFB6BDC9))))
+                Section("Email", 120.dp,
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF8B97A6), Color(0xFFB5BFCC), Color(0x996E7787))
+                    ))
             }
         }
         PullRefreshIndicator(
@@ -184,7 +195,7 @@ fun Banner(onGrant: () -> Unit) {
 
 @Composable
 fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 14.dp, height = 8.dp)) {
+    Canvas(modifier.size(width = 11.dp, height = 6.dp)) {
         val w = size.width
         val h = size.height
         val p = Path()
@@ -194,23 +205,106 @@ fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
             p.moveTo(0f, 0f); p.lineTo(w / 2f, h); p.lineTo(w, 0f)
         }
         drawPath(
-            p, Muted,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            p, Color(0xFFA9B0BC),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
 
 @Composable
-fun EmptyPanel() {
-    Column(
-        Modifier.fillMaxWidth().height(140.dp)
-            .clip(RoundedCornerShape(14.dp)).background(Inner)
+fun ArrowBar(open: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(25.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Line))
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Line))
-        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.width(96.dp).height(25.dp).clickable { onClick() },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Chevron(up = open, modifier = Modifier.padding(bottom = 3.5.dp))
+        }
+    }
+}
+
+@Composable
+fun Chip(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(ChipFill)
+            .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
+            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+fun SkeletonChip() {
+    Chip {
+        Box(Modifier.size(22.dp).clip(CircleShape).background(BarColor))
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.width(56.dp).height(6.dp)
+                .clip(RoundedCornerShape(3.dp)).background(BarColor)
+        )
+    }
+}
+
+@Composable
+fun Bar(frac: Float) {
+    Box(
+        Modifier.fillMaxWidth(frac).height(5.dp)
+            .clip(RoundedCornerShape(3.dp)).background(BarColor)
+    )
+}
+
+@Composable
+fun Divider1() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
+}
+
+@Composable
+fun SkeletonA() {
+    Column(Modifier.panel().heightIn(min = 176.dp).padding(14.dp)) {
+        SkeletonChip()
+        Spacer(Modifier.height(14.dp))
+        Bar(0.85f)
+        Spacer(Modifier.height(12.dp))
+        Bar(0.49f)
+        Spacer(Modifier.height(14.dp))
+        Divider1()
+        Spacer(Modifier.height(14.dp))
+        Bar(0.92f)
+        Spacer(Modifier.height(12.dp))
+        Bar(0.27f)
+        Spacer(Modifier.height(14.dp))
+        Divider1()
+        Spacer(Modifier.height(14.dp))
+        Bar(0.73f)
+    }
+}
+
+@Composable
+fun SkeletonB() {
+    Column(Modifier.panel().heightIn(min = 168.dp).padding(14.dp)) {
+        SkeletonChip()
+        Spacer(Modifier.height(16.dp))
+        Bar(0.92f)
+        Spacer(Modifier.height(12.dp))
+        Bar(0.67f)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Bar(0.24f)
+            Spacer(Modifier.width(10.dp))
+            Bar(0.31f)
+        }
+        Spacer(Modifier.height(16.dp))
+        Divider1()
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Bar(0.25f)
+            Spacer(Modifier.width(10.dp))
+            Bar(0.21f)
+        }
     }
 }
 
@@ -221,8 +315,8 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
     var open by remember { mutableStateOf(false) }
     val hasMsgs = convos.isNotEmpty()
     val shown = if (open) convos.take(20) else convos.take(2)
-    val tabH = 46.dp
-    val shape = FolderShape(tabWidth, tabH, true)
+    val tabH = 36.dp
+    val shape = FolderShape(tabWidth, tabH)
 
     Column(
         Modifier.fillMaxWidth()
@@ -231,52 +325,44 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
                 drawPath(
                     shape.build(size, this, true),
                     brush,
-                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
             .clip(shape)
-            .background(CardBg)
-            .border(1.dp, Line, shape)
+            .background(CardBrush)
+            .border(1.dp, EdgeColor, shape)
     ) {
         Row(
             Modifier.height(tabH).padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             when (name) {
-                "Email" -> GmailLogo(28.dp)
-                "Instagram" -> BrandLogo("Insta", 28.dp)
-                else -> BrandLogo(name, 28.dp)
+                "Email" -> GmailLogo(24.dp)
+                "Instagram" -> BrandLogo("Insta", 24.dp)
+                else -> BrandLogo(name, 24.dp)
             }
-            Spacer(Modifier.width(9.dp))
-            Text(name, color = Light, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(8.dp))
+            Text(name, color = Light, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
+        ) {
             if (!hasMsgs) {
-                EmptyPanel()
+                if (name == "Instagram") SkeletonB() else SkeletonA()
             } else {
-                val minH = if (shown.size == 1) 140.dp else 0.dp
+                val minH = if (shown.size == 1) 176.dp else 0.dp
                 shown.forEachIndexed { i, entry ->
                     if (i > 0) Spacer(Modifier.height(10.dp))
                     ConversationBox(entry.key, entry.value, open, minH)
                 }
             }
         }
-        Box(
-            Modifier.fillMaxWidth().height(34.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Box(
-                Modifier.width(80.dp).height(34.dp).clickable { open = !open },
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Chevron(up = open, modifier = Modifier.padding(bottom = 4.dp))
-            }
-        }
+        ArrowBar(open) { open = !open }
     }
 }
 
 @Composable
-fun Avatar(m: Msg) {
+fun Avatar(m: Msg, size: Dp) {
     val bmp = remember(m.avatar) {
         if (m.avatar.isEmpty()) null
         else BitmapFactory.decodeFile(m.avatar)?.asImageBitmap()
@@ -286,14 +372,14 @@ fun Avatar(m: Msg) {
             bitmap = bmp,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(26.dp).clip(CircleShape)
+            modifier = Modifier.size(size).clip(CircleShape)
         )
     } else {
         Box(
-            Modifier.size(26.dp).clip(CircleShape).background(Color(0xFF3B82F6)),
+            Modifier.size(size).clip(CircleShape).background(Color(0xFF3B82F6)),
             contentAlignment = Alignment.Center
         ) {
-            Text(m.sender.take(1).uppercase(), color = Color.White, fontSize = 12.sp)
+            Text(m.sender.take(1).uppercase(), color = Color.White, fontSize = 11.sp)
         }
     }
 }
@@ -303,26 +389,18 @@ fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean, minHeigh
     val chrono = msgs.reversed()
     val shown = if (expanded) chrono.takeLast(30) else chrono.takeLast(1)
     val avatarMsg = msgs.firstOrNull { it.avatar.isNotEmpty() } ?: msgs.first()
-    Column(
-        Modifier.fillMaxWidth().heightIn(min = minHeight)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Inner).padding(12.dp)
-    ) {
-        Row(
-            Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF23242A))
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Avatar(avatarMsg)
+    Column(Modifier.panel().heightIn(min = minHeight).padding(14.dp)) {
+        Chip {
+            Avatar(avatarMsg, 22.dp)
             Spacer(Modifier.width(8.dp))
             Text(sender, color = Light, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(14.dp))
         shown.forEachIndexed { i, m ->
             if (i > 0) {
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
+                Divider1()
+                Spacer(Modifier.height(14.dp))
             }
             MsgBody(m, expanded)
         }
@@ -340,6 +418,7 @@ fun MsgBody(m: Msg, expanded: Boolean) {
             m.text,
             color = Muted,
             fontSize = 14.sp,
+            lineHeight = 20.sp,
             maxLines = if (expanded) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis
         )
