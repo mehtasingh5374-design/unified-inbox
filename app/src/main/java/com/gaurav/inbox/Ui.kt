@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,11 +44,7 @@ class FolderShape(
     private val tabHeight: Dp,
     private val notch: Boolean
 ) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
+    fun build(size: Size, density: Density, topOnly: Boolean): Path {
         val w = size.width
         val h = size.height
         val tw = with(density) { tabWidth.toPx() }
@@ -66,6 +63,7 @@ class FolderShape(
         p.cubicTo(tw - s / 2f, 0f, tw - s / 2f, th, tw, th)
         p.lineTo(w - r, th)
         p.quadraticBezierTo(w, th, w, th + r)
+        if (topOnly) return p
         p.lineTo(w, bottom - r)
         p.quadraticBezierTo(w, bottom, w - r, bottom)
         if (notch) {
@@ -85,7 +83,15 @@ class FolderShape(
         p.lineTo(r, bottom)
         p.quadraticBezierTo(0f, bottom, 0f, bottom - r)
         p.close()
-        return Outline.Generic(p)
+        return p
+    }
+
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        return Outline.Generic(build(size, density, false))
     }
 }
 
@@ -172,14 +178,26 @@ fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun Section(name: String, tabWidth: Dp, brush: Brush) {
     val all = MessageStore.items.filter { it.app == name }
+    val convos = all.groupBy { it.sender }.entries.toList()
     var open by remember { mutableStateOf(false) }
-    val shown = if (open) all.take(30) else all.take(2)
-    val canExpand = all.size > 2
+    val hasMsgs = convos.isNotEmpty()
+    val shown = if (open) convos.take(20) else convos.take(2)
     val tabH = 46.dp
-    val shape = FolderShape(tabWidth, tabH, canExpand)
+    val shape = FolderShape(tabWidth, tabH, hasMsgs)
 
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(CardBg).border(1.dp, brush, shape)
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(CardBg)
+            .border(1.dp, Line, shape)
+            .drawWithContent {
+                drawContent()
+                drawPath(
+                    shape.build(size, this, true),
+                    brush,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
     ) {
         Row(
             Modifier.height(tabH).padding(start = 14.dp),
@@ -193,7 +211,7 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
             Spacer(Modifier.width(9.dp))
             Text(name, color = Light, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
-        if (shown.isEmpty()) {
+        if (!hasMsgs) {
             Box(
                 Modifier.fillMaxWidth().height(50.dp),
                 contentAlignment = Alignment.Center
@@ -201,25 +219,12 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
                 Text("No new messages", color = Muted, fontSize = 13.sp)
             }
         } else {
-            Column(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = if (canExpand) 0.dp else 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Inner)
-                    .padding(12.dp)
-            ) {
-                shown.forEachIndexed { i, m ->
-                    if (i > 0) {
-                        Spacer(Modifier.height(10.dp))
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    MsgRow(m)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                shown.forEachIndexed { i, entry ->
+                    if (i > 0) Spacer(Modifier.height(10.dp))
+                    ConversationBox(entry.key, entry.value, open)
                 }
             }
-        }
-        if (canExpand) {
             Box(
                 Modifier.fillMaxWidth().height(34.dp),
                 contentAlignment = Alignment.BottomCenter
@@ -259,18 +264,58 @@ fun Avatar(m: Msg) {
 }
 
 @Composable
-fun MsgRow(m: Msg) {
-    Column {
+fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean) {
+    val chrono = msgs.reversed()
+    val shown = if (expanded) chrono.takeLast(30) else chrono.takeLast(1)
+    val avatarMsg = msgs.firstOrNull { it.avatar.isNotEmpty() } ?: msgs.first()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(Inner).padding(12.dp)
+    ) {
         Row(
             Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF23242A))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Avatar(m)
+            Avatar(avatarMsg)
             Spacer(Modifier.width(8.dp))
-            Text(m.sender, color = Light, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sender, color = Light, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(m.text, color = Muted, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        shown.forEachIndexed { i, m ->
+            if (i > 0) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                Spacer(Modifier.height(8.dp))
+            }
+            MsgBody(m, expanded)
+        }
+    }
+}
+
+@Composable
+fun MsgBody(m: Msg, expanded: Boolean) {
+    val bmp = remember(m.image) {
+        if (m.image.isEmpty()) null
+        else BitmapFactory.decodeFile(m.image)?.asImageBitmap()
+    }
+    Column {
+        Text(
+            m.text,
+            color = Muted,
+            fontSize = 14.sp,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (bmp != null) {
+            Spacer(Modifier.height(8.dp))
+            Image(
+                bitmap = bmp,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        }
     }
 }
