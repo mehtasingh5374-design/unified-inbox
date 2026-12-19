@@ -3,6 +3,9 @@ package com.gaurav.inbox
 import android.app.Notification
 import android.content.ComponentName
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -43,7 +46,8 @@ class InboxListener : NotificationListenerService() {
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
         val text = pickText(app, ex) ?: return
         val avatar = saveAvatar(n, title)
-        MessageStore.add(applicationContext, Msg(app, title, text, sbn.postTime, avatar))
+        val image = saveImage(ex, title, sbn.postTime)
+        MessageStore.add(applicationContext, Msg(app, title, text, sbn.postTime, avatar, image))
     }
 
     private fun pickText(app: String, ex: Bundle): String? {
@@ -69,6 +73,44 @@ class InboxListener : NotificationListenerService() {
             val name = "a" + sender.hashCode().toString().replace("-", "m") + ".png"
             val f = File(dir, name)
             FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return f.absolutePath
+        } catch (e: Exception) {
+            return ""
+        }
+    }
+
+    private fun saveImage(ex: Bundle, sender: String, time: Long): String {
+        try {
+            var bmp: Bitmap? = null
+            val pic = ex.get(Notification.EXTRA_PICTURE)
+            if (pic is Bitmap) bmp = pic
+            if (bmp == null) {
+                val pi = ex.get("android.pictureIcon")
+                if (pi is Icon) bmp = pi.loadDrawable(this)?.toBitmap()
+            }
+            if (bmp == null) {
+                val arr = ex.getParcelableArray(Notification.EXTRA_MESSAGES)
+                val last = arr?.lastOrNull() as? Bundle
+                val type = last?.getString("type") ?: ""
+                val uri = last?.get("uri") as? Uri
+                if (uri != null && type.startsWith("image")) {
+                    contentResolver.openInputStream(uri)?.use {
+                        bmp = BitmapFactory.decodeStream(it)
+                    }
+                }
+            }
+            val b = bmp ?: return ""
+            val maxW = 900
+            val out = if (b.width > maxW) {
+                Bitmap.createScaledBitmap(
+                    b, maxW, (b.height * (maxW.toFloat() / b.width)).toInt(), true
+                )
+            } else b
+            val dir = File(filesDir, "images")
+            dir.mkdirs()
+            val name = "i" + time + "_" + sender.hashCode().toString().replace("-", "m") + ".jpg"
+            val f = File(dir, name)
+            FileOutputStream(f).use { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             return f.absolutePath
         } catch (e: Exception) {
             return ""
