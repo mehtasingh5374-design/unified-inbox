@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 val Bg = Color(0xFF0A0A0B)
 val CardBg = Color(0xFF16171B)
@@ -95,27 +101,46 @@ class FolderShape(
     }
 }
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun InboxScreen(granted: Boolean, onGrant: () -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Bg),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        item { Header() }
-        if (!granted) item { Banner(onGrant) }
-        item {
-            Section("WhatsApp", 172.dp,
-                Brush.horizontalGradient(listOf(Color(0xFF25D366), Color(0xFF128C7E))))
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val state = rememberPullRefreshState(refreshing, {
+        scope.launch {
+            refreshing = true
+            delay(1000)
+            refreshing = false
         }
-        item {
-            Section("Instagram", 178.dp,
-                Brush.horizontalGradient(listOf(Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF))))
+    })
+    Box(Modifier.fillMaxSize().background(Bg).pullRefresh(state)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item { Header() }
+            if (!granted) item { Banner(onGrant) }
+            item {
+                Section("WhatsApp", 172.dp,
+                    Brush.horizontalGradient(listOf(Color(0xFF25D366), Color(0xFF128C7E))))
+            }
+            item {
+                Section("Instagram", 178.dp,
+                    Brush.horizontalGradient(listOf(Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF))))
+            }
+            item {
+                Section("Email", 132.dp,
+                    Brush.horizontalGradient(listOf(Color(0xFF6B7280), Color(0xFFB6BDC9))))
+            }
         }
-        item {
-            Section("Email", 132.dp,
-                Brush.horizontalGradient(listOf(Color(0xFF6B7280), Color(0xFFB6BDC9))))
-        }
+        PullRefreshIndicator(
+            refreshing,
+            state,
+            Modifier.align(Alignment.TopCenter),
+            backgroundColor = Color(0xFF23242A),
+            contentColor = Color.White
+        )
     }
 }
 
@@ -176,6 +201,20 @@ fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun EmptyPanel() {
+    Column(
+        Modifier.fillMaxWidth().height(140.dp)
+            .clip(RoundedCornerShape(14.dp)).background(Inner)
+    ) {
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Line))
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Line))
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
 fun Section(name: String, tabWidth: Dp, brush: Brush) {
     val all = MessageStore.items.filter { it.app == name }
     val convos = all.groupBy { it.sender }.entries.toList()
@@ -183,21 +222,21 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
     val hasMsgs = convos.isNotEmpty()
     val shown = if (open) convos.take(20) else convos.take(2)
     val tabH = 46.dp
-    val shape = FolderShape(tabWidth, tabH, hasMsgs)
+    val shape = FolderShape(tabWidth, tabH, true)
 
     Column(
         Modifier.fillMaxWidth()
-            .clip(shape)
-            .background(CardBg)
-            .border(1.dp, Line, shape)
             .drawWithContent {
                 drawContent()
                 drawPath(
                     shape.build(size, this, true),
                     brush,
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
+            .clip(shape)
+            .background(CardBg)
+            .border(1.dp, Line, shape)
     ) {
         Row(
             Modifier.height(tabH).padding(start = 14.dp),
@@ -211,30 +250,26 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
             Spacer(Modifier.width(9.dp))
             Text(name, color = Light, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
-        if (!hasMsgs) {
-            Box(
-                Modifier.fillMaxWidth().height(50.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No new messages", color = Muted, fontSize = 13.sp)
-            }
-        } else {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            if (!hasMsgs) {
+                EmptyPanel()
+            } else {
+                val minH = if (shown.size == 1) 140.dp else 0.dp
                 shown.forEachIndexed { i, entry ->
                     if (i > 0) Spacer(Modifier.height(10.dp))
-                    ConversationBox(entry.key, entry.value, open)
+                    ConversationBox(entry.key, entry.value, open, minH)
                 }
             }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(34.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
             Box(
-                Modifier.fillMaxWidth().height(34.dp),
+                Modifier.width(80.dp).height(34.dp).clickable { open = !open },
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Box(
-                    Modifier.width(80.dp).height(34.dp).clickable { open = !open },
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Chevron(up = open, modifier = Modifier.padding(bottom = 4.dp))
-                }
+                Chevron(up = open, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
     }
@@ -264,12 +299,13 @@ fun Avatar(m: Msg) {
 }
 
 @Composable
-fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean) {
+fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean, minHeight: Dp) {
     val chrono = msgs.reversed()
     val shown = if (expanded) chrono.takeLast(30) else chrono.takeLast(1)
     val avatarMsg = msgs.firstOrNull { it.avatar.isNotEmpty() } ?: msgs.first()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().heightIn(min = minHeight)
+            .clip(RoundedCornerShape(14.dp))
             .background(Inner).padding(12.dp)
     ) {
         Row(
