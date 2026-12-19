@@ -1,8 +1,13 @@
 package com.gaurav.inbox
 
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +28,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        granted.value = NotificationManagerCompat
+        val ok = NotificationManagerCompat
             .getEnabledListenerPackages(this).contains(packageName)
+        granted.value = ok
+        if (ok) {
+            NotificationListenerService.requestRebind(
+                ComponentName(this, InboxListener::class.java)
+            )
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            val st = if (InboxListener.connected) "चालू" else "बंद"
+            Toast.makeText(
+                this,
+                "Listener: $st | notifications देखे: ${InboxListener.seen}",
+                Toast.LENGTH_LONG
+            ).show()
+        }, 1500)
     }
 }
