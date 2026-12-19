@@ -12,7 +12,8 @@ data class Msg(
     val sender: String,
     val text: String,
     val time: Long,
-    val avatar: String = ""
+    val avatar: String = "",
+    val image: String = ""
 )
 
 object MessageStore {
@@ -36,7 +37,8 @@ object MessageStore {
                         o.getString("sender"),
                         o.getString("text"),
                         o.getLong("time"),
-                        o.optString("avatar", "")
+                        o.optString("avatar", ""),
+                        o.optString("image", "")
                     )
                 )
             }
@@ -49,7 +51,7 @@ object MessageStore {
         main.post {
             init(app)
             val last = items.firstOrNull { it.app == m.app && it.sender == m.sender }
-            if (last != null && last.text == m.text) return@post
+            if (last != null && last.text == m.text && last.image == m.image) return@post
             items.add(0, m)
             while (items.size > 100) items.removeAt(items.size - 1)
             save(app)
@@ -65,6 +67,7 @@ object MessageStore {
             o.put("text", m.text)
             o.put("time", m.time)
             o.put("avatar", m.avatar)
+            o.put("image", m.image)
             arr.put(o)
         }
         ctx.getSharedPreferences("inbox", Context.MODE_PRIVATE)
