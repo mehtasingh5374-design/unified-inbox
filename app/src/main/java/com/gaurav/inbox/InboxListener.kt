@@ -44,6 +44,7 @@ class InboxListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
         val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        ReplyStore.remember(app, title, n)
         val text = pickText(app, ex) ?: return
         val avatar = saveAvatar(n, title)
         val image = saveImage(ex, title, sbn.postTime)
