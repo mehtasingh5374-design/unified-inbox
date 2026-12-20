@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         { openAppInfo(false) }
                     )
-                    else -> InboxScreen(
+                    else -> HomeScreen(
                         dark = d,
                         lang = lang.value,
                         onToggleTheme = {
