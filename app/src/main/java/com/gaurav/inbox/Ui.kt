@@ -1,11 +1,13 @@
 package com.gaurav.inbox
 
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
@@ -22,11 +24,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +48,7 @@ val Inner = Color(0xFF1C1D22)
 val Line = Color(0xFF2A2C33)
 val Muted = Color(0xFFA0A7B3)
 val Light = Color(0xFFDDE2EA)
+val MsgColor = Color(0xFFEDEFF4)
 val EdgeColor = Color(0xFF2C333C)
 val DividerColor = Color(0xFF2B2E35)
 val BarColor = Color(0xFF474B54)
@@ -353,7 +359,7 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
                 val minH = if (shown.size == 1) 176.dp else 0.dp
                 shown.forEachIndexed { i, entry ->
                     if (i > 0) Spacer(Modifier.height(10.dp))
-                    ConversationBox(entry.key, entry.value, open, minH)
+                    ConversationBox(name, entry.key, entry.value, open, minH)
                 }
             }
         }
@@ -385,7 +391,13 @@ fun Avatar(m: Msg, size: Dp) {
 }
 
 @Composable
-fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean, minHeight: Dp) {
+fun ConversationBox(
+    app: String,
+    sender: String,
+    msgs: List<Msg>,
+    expanded: Boolean,
+    minHeight: Dp
+) {
     val chrono = msgs.reversed()
     val shown = if (expanded) chrono.takeLast(30) else chrono.takeLast(1)
     val avatarMsg = msgs.firstOrNull { it.avatar.isNotEmpty() } ?: msgs.first()
@@ -404,22 +416,28 @@ fun ConversationBox(sender: String, msgs: List<Msg>, expanded: Boolean, minHeigh
             }
             MsgBody(m, expanded)
         }
+        if (ReplyStore.available[ReplyStore.key(app, sender)] == true) {
+            Spacer(Modifier.height(14.dp))
+            ReplyBar(app, sender)
+        }
     }
 }
 
 @Composable
 fun MsgBody(m: Msg, expanded: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val full = expanded || open
     val bmp = remember(m.image) {
         if (m.image.isEmpty()) null
         else BitmapFactory.decodeFile(m.image)?.asImageBitmap()
     }
-    Column {
+    Column(Modifier.fillMaxWidth().clickable { open = !open }) {
         Text(
             m.text,
-            color = Muted,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            color = MsgColor,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            maxLines = if (full) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis
         )
         if (bmp != null) {
@@ -431,6 +449,69 @@ fun MsgBody(m: Msg, expanded: Boolean) {
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
                     .clip(RoundedCornerShape(10.dp))
             )
+        }
+    }
+}
+
+@Composable
+fun ReplyBar(app: String, sender: String) {
+    val ctx = LocalContext.current
+    var typing by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    if (!typing) {
+        Box(
+            Modifier.clip(RoundedCornerShape(16.dp)).background(ChipFill)
+                .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
+                .clickable { typing = true }
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text("Reply", color = Light, fontSize = 13.sp)
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color.White),
+                modifier = Modifier.weight(1f)
+                    .clip(RoundedCornerShape(16.dp)).background(ChipFill)
+                    .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (text.isEmpty()) {
+                            Text("Write a reply...", color = Muted, fontSize = 14.sp)
+                        }
+                        inner()
+                    }
+                }
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B82F6))
+                    .clickable {
+                        val t = text.trim()
+                        if (t.isNotEmpty()) {
+                            val ok = ReplyStore.send(ctx, app, sender, t)
+                            Toast.makeText(
+                                ctx,
+                                if (ok) "Reply sent" else "Couldn't send. Open the chat app to reply.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (ok) {
+                                text = ""
+                                typing = false
+                            }
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Text("Send", color = Color.White, fontSize = 13.sp)
+            }
         }
     }
 }
