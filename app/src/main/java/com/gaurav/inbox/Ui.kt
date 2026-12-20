@@ -2,14 +2,16 @@ package com.gaurav.inbox
 
 import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.Text
@@ -18,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,8 +31,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -43,20 +49,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-val Bg = Color(0xFF0A0A0B)
-val Inner = Color(0xFF1C1D22)
-val Line = Color(0xFF2A2C33)
-val Muted = Color(0xFFA0A7B3)
-val Light = Color(0xFFDDE2EA)
-val MsgColor = Color(0xFFEDEFF4)
-val EdgeColor = Color(0xFF2C333C)
-val DividerColor = Color(0xFF2B2E35)
-val BarColor = Color(0xFF474B54)
-val ChipFill = Color(0xFF1B1D22)
-val ChipEdge = Color(0xFF353941)
-val InnerEdge = Color(0xFF2D3038)
-val CardBrush = Brush.verticalGradient(listOf(Color(0xFF1A1C21), Color(0xFF15171B)))
-val InnerBrush = Brush.verticalGradient(listOf(Color(0xFF212329), Color(0xFF1D1F24)))
 val InnerShape = RoundedCornerShape(16.dp)
 
 class FolderShape(
@@ -106,16 +98,28 @@ class FolderShape(
     }
 }
 
-fun Modifier.panel(): Modifier =
-    this.fillMaxWidth()
+@Composable
+fun Modifier.panel(): Modifier {
+    val c = LocalColors.current
+    return this.fillMaxWidth()
         .clip(InnerShape)
-        .background(InnerBrush)
-        .border(1.dp, InnerEdge, InnerShape)
+        .background(c.innerBrush)
+        .border(1.dp, c.innerEdge, InnerShape)
+}
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
-fun InboxScreen(granted: Boolean, onGrant: () -> Unit) {
+fun InboxScreen(
+    dark: Boolean,
+    lang: String,
+    onToggleTheme: () -> Unit,
+    onReadAll: () -> Unit,
+    onLang: (String) -> Unit
+) {
+    val c = LocalColors.current
     var refreshing by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var langOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val state = rememberPullRefreshState(refreshing, {
         scope.launch {
@@ -124,83 +128,304 @@ fun InboxScreen(granted: Boolean, onGrant: () -> Unit) {
             refreshing = false
         }
     })
-    Box(Modifier.fillMaxSize().background(Bg).pullRefresh(state)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item { Header() }
-            if (!granted) item { Banner(onGrant) }
-            item {
-                Section("WhatsApp", 154.dp,
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF2FE673), Color(0xFF1BA879), Color(0xAA178C7C))
-                    ))
-            }
-            item {
-                Section("Instagram", 156.dp,
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFFF8A3D), Color(0xFFE9457A), Color(0xFFA24CD6))
-                    ))
-            }
-            item {
-                Section("Email", 120.dp,
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF8B97A6), Color(0xFFB5BFCC), Color(0x996E7787))
-                    ))
+    val pull = if (refreshing) 0.5f else state.progress.coerceIn(0f, 1.4f)
+    val animPull by animateFloatAsState(pull, label = "pull")
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.fillMaxSize()) {
+            Header(onMenu = {
+                menuOpen = !menuOpen
+                langOpen = false
+            })
+            Box(Modifier.weight(1f).fillMaxWidth().pullRefresh(state)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        translationY = animPull * 64.dp.toPx()
+                        scaleY = 1f + animPull * 0.02f
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                    },
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item {
+                        Section("WhatsApp", 154.dp,
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF2FE673), Color(0xFF1BA879), Color(0xAA178C7C))
+                            ), refreshing)
+                    }
+                    item {
+                        Section("Instagram", 156.dp,
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFF8A3D), Color(0xFFE9457A), Color(0xFFA24CD6))
+                            ), refreshing)
+                    }
+                    item {
+                        Section("Email", 120.dp,
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF8B97A6), Color(0xFFB5BFCC), Color(0x996E7787))
+                            ), refreshing)
+                    }
+                }
             }
         }
-        PullRefreshIndicator(
-            refreshing,
-            state,
-            Modifier.align(Alignment.TopCenter),
-            backgroundColor = Color(0xFF23242A),
-            contentColor = Color.White
-        )
+        if (menuOpen) {
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    menuOpen = false
+                    langOpen = false
+                }
+            )
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = 14.dp)) {
+                SettingsMenu(
+                    dark = dark,
+                    lang = lang,
+                    langOpen = langOpen,
+                    onToggleTheme = onToggleTheme,
+                    onReadAll = {
+                        onReadAll()
+                        menuOpen = false
+                    },
+                    onLangRow = { langOpen = true },
+                    onPickLang = { l ->
+                        onLang(l)
+                        langOpen = false
+                        menuOpen = false
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-fun Header() {
+fun Header(onMenu: () -> Unit) {
+    val c = LocalColors.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black)
-                .border(1.dp, Line, RoundedCornerShape(12.dp)),
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black)
+                .border(1.dp, Color(0xFF2A2C33), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text("I.", color = Color.White, fontSize = 22.sp,
+            Text("I.", color = Color.White, fontSize = 21.sp,
                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
         }
+        Spacer(Modifier.width(12.dp))
+        Text("Inbox", color = c.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Inner)
-                .clickable { },
+            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c.btnFill)
+                .border(1.dp, c.btnEdge, RoundedCornerShape(10.dp))
+                .clickable { onMenu() },
             contentAlignment = Alignment.Center
         ) {
-            Text("⋮", color = Color.White, fontSize = 20.sp)
+            Text("⋮", color = c.title, fontSize = 20.sp)
         }
     }
 }
 
 @Composable
-fun Banner(onGrant: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF3A2A12)).clickable { onGrant() }.padding(14.dp)
+fun SettingsMenu(
+    dark: Boolean,
+    lang: String,
+    langOpen: Boolean,
+    onToggleTheme: () -> Unit,
+    onReadAll: () -> Unit,
+    onLangRow: () -> Unit,
+    onPickLang: (String) -> Unit
+) {
+    val c = LocalColors.current
+    val s = LocalStrings.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.width(210.dp).shadow(14.dp, shape).clip(shape)
+            .background(c.menuBg).border(1.dp, c.menuEdge, shape)
     ) {
-        Text(
-            "Tap here to turn on notification access",
-            color = Color(0xFFFBBF24), fontSize = 14.sp
+        if (!langOpen) {
+            MenuRow(
+                label = s.darkLight,
+                onClick = onToggleTheme,
+                icon = { ContrastIcon(c.name) }
+            ) {
+                ThemeSwitch(light = !dark, onToggle = onToggleTheme)
+            }
+            MenuDivider()
+            MenuRow(
+                label = s.readAll,
+                onClick = onReadAll,
+                icon = { DoubleCheckIcon(c.name) }
+            ) { }
+            MenuDivider()
+            MenuRow(
+                label = s.language,
+                onClick = onLangRow,
+                icon = { Text("文A", color = c.name, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            ) {
+                ChevronRight(c.muted)
+            }
+        } else {
+            MenuRow(label = "English", onClick = { onPickLang("en") }, icon = { }) {
+                if (lang == "en") Text("✓", color = c.name, fontSize = 16.sp)
+            }
+            MenuDivider()
+            MenuRow(label = "हिन्दी", onClick = { onPickLang("hi") }, icon = { }) {
+                if (lang == "hi") Text("✓", color = c.name, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun MenuRow(
+    label: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    trailing: @Composable () -> Unit
+) {
+    val c = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().height(50.dp).clickable { onClick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = c.title, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+fun MenuDivider() {
+    val c = LocalColors.current
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+}
+
+@Composable
+fun ThemeSwitch(light: Boolean, onToggle: () -> Unit) {
+    val c = LocalColors.current
+    val x by animateDpAsState(if (light) 26.dp else 4.dp, label = "knob")
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.width(48.dp).height(28.dp).clip(shape).background(c.switchTrack)
+            .border(2.dp, c.switchEdge, shape).clickable { onToggle() }
+    ) {
+        Box(
+            Modifier.offset(x = x, y = 5.dp).size(18.dp).clip(CircleShape)
+                .background(c.switchKnob)
         )
+    }
+}
+
+@Composable
+fun ContrastIcon(color: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val inset = 3.dp.toPx()
+        drawCircle(color, radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+        drawArc(
+            color, -90f, 180f, true,
+            Offset(inset, inset),
+            Size(size.width - 2 * inset, size.height - 2 * inset)
+        )
+    }
+}
+
+@Composable
+fun DoubleCheckIcon(color: Color) {
+    Canvas(Modifier.size(width = 22.dp, height = 16.dp)) {
+        val w = size.width
+        val h = size.height
+        val p = Path()
+        p.moveTo(w * 0.02f, h * 0.55f)
+        p.lineTo(w * 0.25f, h * 0.80f)
+        p.lineTo(w * 0.62f, h * 0.20f)
+        p.moveTo(w * 0.34f, h * 0.55f)
+        p.lineTo(w * 0.57f, h * 0.80f)
+        p.lineTo(w * 0.94f, h * 0.20f)
+        drawPath(
+            p, color,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+fun ChevronRight(color: Color) {
+    Canvas(Modifier.size(width = 7.dp, height = 12.dp)) {
+        val w = size.width
+        val h = size.height
+        val p = Path()
+        p.moveTo(0f, 0f)
+        p.lineTo(w, h / 2f)
+        p.lineTo(0f, h)
+        drawPath(
+            p, color,
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+fun Onboarding(step: Int, onMain: () -> Unit, onLink: () -> Unit) {
+    val c = LocalColors.current
+    val s = LocalStrings.current
+    Column(
+        Modifier.fillMaxSize().background(c.bg).padding(28.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)
+                .border(1.dp, Color(0xFF2A2C33), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("I.", color = Color.White, fontSize = 26.sp,
+                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(if (step == 0) s.step1Of else s.step2Of, color = c.muted, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (step == 0) s.step1Title else s.step2Title,
+            color = c.title, fontSize = 26.sp, fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            if (step == 0) s.step1Body else s.step2Body,
+            color = c.msg, fontSize = 16.sp, lineHeight = 23.sp
+        )
+        if (step == 0) {
+            Spacer(Modifier.height(12.dp))
+            Text(s.step1Hint, color = c.muted, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+        Spacer(Modifier.height(32.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.primary)
+                .clickable { onMain() }.padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (step == 0) s.step1Button else s.step2Button,
+                color = c.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (step == 1) {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                s.step2Link, color = c.muted, fontSize = 14.sp,
+                modifier = Modifier.clickable { onLink() }.padding(vertical = 4.dp)
+            )
+        }
     }
 }
 
 @Composable
 fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
     Canvas(modifier.size(width = 11.dp, height = 6.dp)) {
         val w = size.width
         val h = size.height
@@ -211,7 +436,7 @@ fun Chevron(up: Boolean, modifier: Modifier = Modifier) {
             p.moveTo(0f, 0f); p.lineTo(w / 2f, h); p.lineTo(w, 0f)
         }
         drawPath(
-            p, Color(0xFFA9B0BC),
+            p, c.chevron,
             style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
@@ -234,9 +459,10 @@ fun ArrowBar(open: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun Chip(content: @Composable RowScope.() -> Unit) {
+    val c = LocalColors.current
     Row(
-        Modifier.clip(RoundedCornerShape(16.dp)).background(ChipFill)
-            .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
+        Modifier.clip(RoundedCornerShape(16.dp)).background(c.chipFill)
+            .border(1.dp, c.chipEdge, RoundedCornerShape(16.dp))
             .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content
@@ -245,27 +471,30 @@ fun Chip(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 fun SkeletonChip() {
+    val c = LocalColors.current
     Chip {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(BarColor))
+        Box(Modifier.size(22.dp).clip(CircleShape).background(c.bar))
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.width(56.dp).height(6.dp)
-                .clip(RoundedCornerShape(3.dp)).background(BarColor)
+                .clip(RoundedCornerShape(3.dp)).background(c.bar)
         )
     }
 }
 
 @Composable
 fun Bar(frac: Float) {
+    val c = LocalColors.current
     Box(
         Modifier.fillMaxWidth(frac).height(5.dp)
-            .clip(RoundedCornerShape(3.dp)).background(BarColor)
+            .clip(RoundedCornerShape(3.dp)).background(c.bar)
     )
 }
 
 @Composable
 fun Divider1() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
+    val c = LocalColors.current
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
 }
 
 @Composable
@@ -315,11 +544,12 @@ fun SkeletonB() {
 }
 
 @Composable
-fun Section(name: String, tabWidth: Dp, brush: Brush) {
+fun Section(name: String, tabWidth: Dp, brush: Brush, loading: Boolean) {
+    val c = LocalColors.current
     val all = MessageStore.items.filter { it.app == name }
     val convos = all.groupBy { it.sender }.entries.toList()
     var open by remember { mutableStateOf(false) }
-    val hasMsgs = convos.isNotEmpty()
+    val showSkeleton = convos.isEmpty() || loading
     val shown = if (open) convos.take(20) else convos.take(2)
     val tabH = 36.dp
     val shape = FolderShape(tabWidth, tabH)
@@ -335,8 +565,8 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
                 )
             }
             .clip(shape)
-            .background(CardBrush)
-            .border(1.dp, EdgeColor, shape)
+            .background(c.cardBrush)
+            .border(1.dp, c.edge, shape)
     ) {
         Row(
             Modifier.height(tabH).padding(start = 14.dp),
@@ -348,170 +578,12 @@ fun Section(name: String, tabWidth: Dp, brush: Brush) {
                 else -> BrandLogo(name, 24.dp)
             }
             Spacer(Modifier.width(8.dp))
-            Text(name, color = Light, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(name, color = c.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
         Column(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
         ) {
-            if (!hasMsgs) {
+            if (showSkeleton) {
                 if (name == "Instagram") SkeletonB() else SkeletonA()
             } else {
-                val minH = if (shown.size == 1) 176.dp else 0.dp
-                shown.forEachIndexed { i, entry ->
-                    if (i > 0) Spacer(Modifier.height(10.dp))
-                    ConversationBox(name, entry.key, entry.value, open, minH)
-                }
-            }
-        }
-        ArrowBar(open) { open = !open }
-    }
-}
-
-@Composable
-fun Avatar(m: Msg, size: Dp) {
-    val bmp = remember(m.avatar) {
-        if (m.avatar.isEmpty()) null
-        else BitmapFactory.decodeFile(m.avatar)?.asImageBitmap()
-    }
-    if (bmp != null) {
-        Image(
-            bitmap = bmp,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape)
-        )
-    } else {
-        Box(
-            Modifier.size(size).clip(CircleShape).background(Color(0xFF3B82F6)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(m.sender.take(1).uppercase(), color = Color.White, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-fun ConversationBox(
-    app: String,
-    sender: String,
-    msgs: List<Msg>,
-    expanded: Boolean,
-    minHeight: Dp
-) {
-    val chrono = msgs.reversed()
-    val shown = if (expanded) chrono.takeLast(30) else chrono.takeLast(1)
-    val avatarMsg = msgs.firstOrNull { it.avatar.isNotEmpty() } ?: msgs.first()
-    Column(Modifier.panel().heightIn(min = minHeight).padding(14.dp)) {
-        Chip {
-            Avatar(avatarMsg, 22.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(sender, color = Light, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(14.dp))
-        shown.forEachIndexed { i, m ->
-            if (i > 0) {
-                Spacer(Modifier.height(14.dp))
-                Divider1()
-                Spacer(Modifier.height(14.dp))
-            }
-            MsgBody(m, expanded)
-        }
-        if (ReplyStore.available[ReplyStore.key(app, sender)] == true) {
-            Spacer(Modifier.height(14.dp))
-            ReplyBar(app, sender)
-        }
-    }
-}
-
-@Composable
-fun MsgBody(m: Msg, expanded: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    val full = expanded || open
-    val bmp = remember(m.image) {
-        if (m.image.isEmpty()) null
-        else BitmapFactory.decodeFile(m.image)?.asImageBitmap()
-    }
-    Column(Modifier.fillMaxWidth().clickable { open = !open }) {
-        Text(
-            m.text,
-            color = MsgColor,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-            maxLines = if (full) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (bmp != null) {
-            Spacer(Modifier.height(8.dp))
-            Image(
-                bitmap = bmp,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            )
-        }
-    }
-}
-
-@Composable
-fun ReplyBar(app: String, sender: String) {
-    val ctx = LocalContext.current
-    var typing by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    if (!typing) {
-        Box(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(ChipFill)
-                .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
-                .clickable { typing = true }
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Text("Reply", color = Light, fontSize = 13.sp)
-        }
-    } else {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.weight(1f)
-                    .clip(RoundedCornerShape(16.dp)).background(ChipFill)
-                    .border(1.dp, ChipEdge, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (text.isEmpty()) {
-                            Text("Write a reply...", color = Muted, fontSize = 14.sp)
-                        }
-                        inner()
-                    }
-                }
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B82F6))
-                    .clickable {
-                        val t = text.trim()
-                        if (t.isNotEmpty()) {
-                            val ok = ReplyStore.send(ctx, app, sender, t)
-                            Toast.makeText(
-                                ctx,
-                                if (ok) "Reply sent" else "Couldn't send. Open the chat app to reply.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            if (ok) {
-                                text = ""
-                                typing = false
-                            }
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Text("Send", color = Color.White, fontSize = 13.sp)
-            }
-        }
-    }
-}
+                val minH = if (shown.size == 
