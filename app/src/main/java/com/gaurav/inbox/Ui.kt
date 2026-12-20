@@ -586,4 +586,14 @@ fun Section(name: String, tabWidth: Dp, brush: Brush, loading: Boolean) {
             if (showSkeleton) {
                 if (name == "Instagram") SkeletonB() else SkeletonA()
             } else {
-                val minH = if (shown.size == 
+                val minH = if (shown.size == 1) 176.dp else 0.dp
+                shown.forEachIndexed { i, entry ->
+                    if (i > 0) Spacer(Modifier.height(10.dp))
+                    ConversationBox(name, entry.key, entry.value, open, minH)
+                }
+            }
+        }
+        ArrowBar(open) { open = !open }
+    }
+}
+                        
